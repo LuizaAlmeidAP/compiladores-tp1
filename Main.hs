@@ -2,7 +2,8 @@ module Main where
 
 import Lexer (alexScanTokens)
 import Parser (parse)
-import VisualPrint (visualPrintAST)
+import VisualPrint (visualPrintAST, visualPrintTable)
+import Semantic (checkProgram)
 import System.IO (hFlush, stdout)
 import Control.Exception (catch, ErrorCall, evaluate)
 
@@ -84,6 +85,8 @@ main = do
                 putStrLn " 6 - erroCodigoAposEnd.pas"
                 putStrLn " 7 - erroCondicionalIncompativel.pas"
                 putStrLn " 8 - erroLoopNaoBooleano.pas"
+                putStrLn " 9 - erroVariavelNaoDeclarada.pas"
+                putStrLn "10 - erroDeclaracaoDuplicada.pas"
                 putStrLn " 0 - Sair"
                 putStrLn "========================================="
                 putStr "Opção: "
@@ -98,6 +101,8 @@ main = do
                     "6" -> "testes-errados/erroCodigoAposEnd.pas"
                     "7" -> "testes-errados/erroCondicionalIncompativel.pas"
                     "8" -> "testes-errados/erroLoopNaoBooleano.pas"
+                    "9"  -> "testes-errados/erroVariavelNaoDeclarada.pas"
+                    "10" -> "testes-errados/erroDeclaracaoDuplicada.pas"
                     "0" -> "SAIR"
                     _   -> "ERRO"
                     
@@ -111,7 +116,7 @@ main = do
             putStrLn $ "\nA ler o ficheiro: " ++ file ++ "..."
             sourceCode <- readFile file
             
-            --Execução do Lexer, Parser e impressão da AST (com captura de erros)
+            --Execução do Lexer, Parser, Análise Semântica e impressão da AST (com captura de erros)
             catch (do
                 let tokens = alexScanTokens sourceCode
                 let ast = parse tokens
@@ -119,6 +124,11 @@ main = do
                 _ <- evaluate (length tree)
                 putStrLn "\n--- ARVORE SINTATICA (AST) ---"
                 putStrLn tree
+
+                -- Fase 2: Análise Semântica
+                table <- evaluate (checkProgram ast)
+                putStrLn "\n--- ANÁLISE SEMÂNTICA (TABELA DE SIMBOLOS) ---"
+                putStrLn (visualPrintTable table)
               ) (\err -> putStrLn $ "\n[ERRO DETETADO] " ++ show (err :: ErrorCall))
             
             putStrLn "\nPressione ENTER para voltar ao menu principal..."

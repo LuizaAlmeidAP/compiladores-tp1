@@ -19014,7 +19014,7 @@ alexRightContext IBOX(sc) user__ _ _ input__ =
         -- match when checking the right context, just
         -- the first match will do.
 #endif
-{-# LINE 105 "Lexer.x" #-}
+{-# LINE 103 "Lexer.x" #-}
 data Token = TkId String
            | TkInt Int
            | TkReal Float
@@ -19036,7 +19036,7 @@ data Token = TkId String
            | TkTypeBoolean
            | TkTypeReal
            | TkTypeString
-           --palavras reservadas -> aritmetica e logica booleana
+           --palavras reservadas -> aritmética e lógica booleana
            | TkAnd
            | TkOr
            | TkNot
@@ -19054,7 +19054,7 @@ data Token = TkId String
            | TkDiv
            | TkRealDiv
            | TkMod
-           --pontuacao
+           --pontuação
            | TkAssign
            | TkSemicolon
            | TkPeriod

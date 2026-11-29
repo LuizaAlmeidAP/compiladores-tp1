@@ -1,6 +1,9 @@
 module VisualPrint where
 
 import AST
+import qualified Data.Map as Map
+import Data.List (intercalate)
+import SymbolTable (SymbolTable, SymbolInfo(..))
 
 --símbolos visuais para desenhar a árvore
 branch :: String
@@ -42,13 +45,11 @@ ppType TypeString = ["String"]
 --comandos
 ppStmt :: Stmt -> [String]
 ppStmt (AssignStmt var e) = draw "Assign" [[var], ppExp e]
-ppStmt (AssignStmtBool var e) = draw "AssignBool" [[var], ppExpBool e]
-ppStmt (IfThenStmt cond th) = draw "IfThen" [ppExpBool cond, ppStmt th]
-ppStmt (IfThenElseStmt cond th el) = draw "IfThenElse" [ppExpBool cond, ppStmt th, ppStmt el]
-ppStmt (WhileStmt cond body) = draw "While" [ppExpBool cond, ppStmt body]
+ppStmt (IfThenStmt cond th) = draw "IfThen" [ppExp cond, ppStmt th]
+ppStmt (IfThenElseStmt cond th el) = draw "IfThenElse" [ppExp cond, ppStmt th, ppStmt el]
+ppStmt (WhileStmt cond body) = draw "While" [ppExp cond, ppStmt body]
 ppStmt (ReadStmt var) = draw "Read" [[var]]
 ppStmt (WriteStmt e) = draw "Write" [ppExp e]
-ppStmt (WriteStmtBool e) = draw "WriteBool" [ppExpBool e]
 ppStmt (CompoundStmt s1 s2) = draw "CompoundStmt" [ppStmt s1, ppStmt s2]
 
 --expressões
@@ -63,18 +64,40 @@ ppExp (Mult e1 e2) = draw "Mult" [ppExp e1, ppExp e2]
 ppExp (RealDiv e1 e2) = draw "RealDiv" [ppExp e1, ppExp e2]
 ppExp (Div e1 e2) = draw "Div" [ppExp e1, ppExp e2]
 ppExp (Mod e1 e2) = draw "Mod" [ppExp e1, ppExp e2]
-
 --expressões booleanas
-ppExpBool :: ExpBool -> [String]
-ppExpBool (VarBool s) = [s]
-ppExpBool TrueLit = ["True"]
-ppExpBool FalseLit = ["False"]
-ppExpBool (Not e) = draw "Not" [ppExpBool e]
-ppExpBool (And e1 e2) = draw "And" [ppExpBool e1, ppExpBool e2]
-ppExpBool (Or e1 e2) = draw "Or" [ppExpBool e1, ppExpBool e2]
-ppExpBool (Eq e1 e2) = draw "Eq" [ppExp e1, ppExp e2]
-ppExpBool (Neq e1 e2) = draw "Neq" [ppExp e1, ppExp e2]
-ppExpBool (Lt e1 e2) = draw "Lt" [ppExp e1, ppExp e2]
-ppExpBool (Gt e1 e2) = draw "Gt" [ppExp e1, ppExp e2]
-ppExpBool (Le e1 e2) = draw "Le" [ppExp e1, ppExp e2]
-ppExpBool (Ge e1 e2) = draw "Ge" [ppExp e1, ppExp e2]           
+ppExp TrueLit = ["True"]
+ppExp FalseLit = ["False"]
+ppExp (Not e) = draw "Not" [ppExp e]
+ppExp (And e1 e2) = draw "And" [ppExp e1, ppExp e2]
+ppExp (Or e1 e2) = draw "Or" [ppExp e1, ppExp e2]
+ppExp (Eq e1 e2) = draw "Eq" [ppExp e1, ppExp e2]
+ppExp (Neq e1 e2) = draw "Neq" [ppExp e1, ppExp e2]
+ppExp (Lt e1 e2) = draw "Lt" [ppExp e1, ppExp e2]
+ppExp (Gt e1 e2) = draw "Gt" [ppExp e1, ppExp e2]
+ppExp (Le e1 e2) = draw "Le" [ppExp e1, ppExp e2]
+ppExp (Ge e1 e2) = draw "Ge" [ppExp e1, ppExp e2]           
+
+
+visualPrintTable :: SymbolTable -> String
+visualPrintTable table
+    | Map.null table = "(Tabela de simbolos vazia - nenhuma variavel declarada)"
+    | otherwise      = intercalate "\n" ([borda, header, borda] ++ linhas ++ [borda])
+  where
+    elementos    = Map.toList table --Mapa para lista
+    --para não dividir, então fica com no minimo o tamanho da palavra "Variavel"
+    maxNameLen = maximum (8 : map (length . fst) elementos) 
+    maxTypeLen = 8 --Tamanho  maximo da coluna de tipos
+
+    borda = "+" ++ replicate (maxNameLen + 2) '-' ++ "+" ++ replicate (maxTypeLen + 2) '-' ++ "+"
+    header = "| " ++ padRight maxNameLen "Variavel" ++ " | " ++ padRight maxTypeLen "Tipo" ++ " |"
+
+    linhas = [ "| " ++ padRight maxNameLen name ++ " | " ++ padRight maxTypeLen (formatType (symbolType info)) ++ " |"
+           | (name, info) <- elementos
+           ]
+
+    padRight n str = str ++ replicate (n - length str) ' '
+
+    formatType TypeInt    = "Integer"
+    formatType TypeReal   = "Real"
+    formatType TypeString = "String"
+    formatType TypeBool   = "Boolean"

@@ -6,7 +6,7 @@ data Program = Prog String Declrs Stmt          --program Nome; var...begin...en
             deriving (Show, Eq)
 
 --declaracoes de variáveis
-data Declrs = Declr [String] Type               -- a,b : integer;
+data Declrs = Declr [String] Type                
             | CompoundDeclr Declrs Declrs       --múltiplas declarações separadas por ';'
             deriving (Show, Eq)
 
@@ -19,13 +19,11 @@ data Type = TypeInt
 
 --comandos/instruções
 data Stmt = AssignStmt String Exp               -- x := 10
-            |AssignStmtBool String ExpBool      -- x := true
-            |IfThenStmt ExpBool Stmt    
-            |IfThenElseStmt ExpBool Stmt Stmt
-            |WhileStmt ExpBool Stmt
+            |IfThenStmt Exp Stmt    
+            |IfThenElseStmt Exp Stmt Stmt
+            |WhileStmt Exp Stmt
             |ReadStmt String
             |WriteStmt Exp
-            |WriteStmtBool ExpBool
             |CompoundStmt Stmt Stmt             --comandos separados por ';'
             deriving (Show, Eq)
 
@@ -41,16 +39,12 @@ data Exp = Var String
         | RealDiv Exp Exp
         | Div Exp Exp
         | Mod Exp Exp        
-        deriving (Show, Eq)
-
---expressões booleanas
-data ExpBool =  VarBool String
         | TrueLit
         | FalseLit
         --operadores lógicos
-        | And ExpBool ExpBool
-        | Or ExpBool ExpBool
-        | Not ExpBool
+        | And Exp Exp
+        | Or Exp Exp
+        | Not Exp
         --operadores de comparação
         | Eq Exp Exp
         | Neq Exp Exp
