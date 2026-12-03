@@ -4,6 +4,7 @@ import Lexer (alexScanTokens)
 import Parser (parse)
 import VisualPrint (visualPrintAST, visualPrintTable)
 import Semantic (checkProgram)
+import Intermediate (transProgram, printIntermediateCode)
 import System.IO (hFlush, stdout)
 import Control.Exception (catch, ErrorCall, evaluate)
 
@@ -11,7 +12,7 @@ import Control.Exception (catch, ErrorCall, evaluate)
 main :: IO ()
 main = do
     putStrLn "\n========================================="
-    putStrLn "       COMPILADOR PASCAL - FASE 1        "
+    putStrLn "       COMPILADOR PASCAL - FASE 2        "
     putStrLn "========================================="
     putStrLn "Escolha um tipo de ficheiro de teste para compilar:"
     putStrLn " 1 - Testes corretos"
@@ -55,6 +56,7 @@ main = do
                 putStrLn "10 - corretoOperadores.pas"
                 putStrLn "11 - corretoIO.pas"
                 putStrLn "12 - corretoCondicionalComparacao.pas"
+                putStrLn "13 - corretoTudo.pas"
                 putStrLn " 0 - Sair"
                 putStrLn "========================================="
                 putStr "Opção: "
@@ -73,6 +75,7 @@ main = do
                     "10" -> "testes-certos/corretoOperadores.pas"
                     "11" -> "testes-certos/corretoIO.pas"
                     "12" -> "testes-certos/corretoCondicionalComparacao.pas"
+                    "13" -> "testes-certos/corretoTudo.pas"
                     "0"  -> "SAIR"
                     _    -> "ERRO"
             else do
@@ -93,18 +96,18 @@ main = do
                 hFlush stdout
                 option2 <- getLine
                 return $ case option2 of
-                    "1" -> "testes-errados/erroCondicionalFaltaThen.pas"
-                    "2" -> "testes-errados/erroTiposIncompativeis.pas"
-                    "3" -> "testes-errados/erroPontoVirgulaAntesElse.pas"
-                    "4" -> "testes-errados/erroLoopFaltaDo.pas"
-                    "5" -> "testes-errados/erroExpressaoMalFormada.pas"
-                    "6" -> "testes-errados/erroCodigoAposEnd.pas"
-                    "7" -> "testes-errados/erroCondicionalIncompativel.pas"
-                    "8" -> "testes-errados/erroLoopNaoBooleano.pas"
+                    "1"  -> "testes-errados/erroCondicionalFaltaThen.pas"
+                    "2"  -> "testes-errados/erroTiposIncompativeis.pas"
+                    "3"  -> "testes-errados/erroPontoVirgulaAntesElse.pas"
+                    "4"  -> "testes-errados/erroLoopFaltaDo.pas"
+                    "5"  -> "testes-errados/erroExpressaoMalFormada.pas"
+                    "6"  -> "testes-errados/erroCodigoAposEnd.pas"
+                    "7"  -> "testes-errados/erroCondicionalIncompativel.pas"
+                    "8"  -> "testes-errados/erroLoopNaoBooleano.pas"
                     "9"  -> "testes-errados/erroVariavelNaoDeclarada.pas"
                     "10" -> "testes-errados/erroDeclaracaoDuplicada.pas"
-                    "0" -> "SAIR"
-                    _   -> "ERRO"
+                    "0"  -> "SAIR"
+                    _    -> "ERRO"
                     
         if file == "SAIR"
         then putStrLn "A voltar..."
@@ -116,7 +119,7 @@ main = do
             putStrLn $ "\nA ler o ficheiro: " ++ file ++ "..."
             sourceCode <- readFile file
             
-            --Execução do Lexer, Parser, Análise Semântica e impressão da AST (com captura de erros)
+            -- Execução do Lexer, Parser, Análise Semântica e Código Intermédio (com captura de erros)
             catch (do
                 let tokens = alexScanTokens sourceCode
                 let ast = parse tokens
@@ -125,10 +128,18 @@ main = do
                 putStrLn "\n--- ARVORE SINTATICA (AST) ---"
                 putStrLn tree
 
-                -- Fase 2: Análise Semântica
+
+
                 table <- evaluate (checkProgram ast)
                 putStrLn "\n--- ANÁLISE SEMÂNTICA (TABELA DE SIMBOLOS) ---"
                 putStrLn (visualPrintTable table)
+
+
+                let tac = transProgram ast table
+                let tacStr = printIntermediateCode tac
+                _ <- evaluate (length tacStr)
+                putStrLn ""
+                putStrLn tacStr
               ) (\err -> putStrLn $ "\n[ERRO DETETADO] " ++ show (err :: ErrorCall))
             
             putStrLn "\nPressione ENTER para voltar ao menu principal..."
