@@ -9,7 +9,7 @@ data SymbolInfo = SymbolInfo{
     symbolType :: Type
 } deriving (Show, Eq)
 
--- Tabela
+-- Tabela de símbolos
 type SymbolTable = Map.Map String SymbolInfo
 
 
@@ -20,24 +20,23 @@ type SymbolTable = Map.Map String SymbolInfo
 
 --Inicializar uma tabela vazia;
 
-inicializar :: SymbolTable
-inicializar = Map.empty
+emptyTable :: SymbolTable
+emptyTable = Map.empty
 
 --Inserir dado o identificador e informação inserir uma nova entrada numa tabela;
 --(se o identificador já ocorre, a informação deve alterada)
 
-inserir :: String -> SymbolInfo -> SymbolTable -> SymbolTable
-inserir ident info table =  Map.insert ident info table
+insertSymbol :: String -> SymbolInfo -> SymbolTable -> SymbolTable
+insertSymbol ident info table =  Map.insert ident info table
                         
 --Procurar dado o identificador devolve a informação associada (caso exista) ou um
 --sinal de falha (i.e. uma excepção ou um resultado opcional)
 
-procurar :: String -> SymbolTable -> Maybe SymbolInfo
-procurar ident table = Map.lookup ident table
+lookupSymbol :: String -> SymbolTable -> Maybe SymbolInfo
+lookupSymbol ident table = Map.lookup ident table
 
 
 --Inserir um bloco de variáveis na tabela de símbolos de vez
-inserirBloco :: [(String, SymbolInfo)] -> SymbolTable -> SymbolTable
-inserirBloco [] table = table
-inserirBloco ((ident, info):xs) table = inserirBloco xs (inserir ident info table)
-
+insertBlock :: [(String, SymbolInfo)] -> SymbolTable -> SymbolTable
+insertBlock [] table = table
+insertBlock ((ident, info):xs) table = insertBlock xs (insertSymbol ident info table)
