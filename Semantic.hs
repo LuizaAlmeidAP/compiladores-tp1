@@ -6,14 +6,16 @@ import SymbolTable
 
 -- Função para verificar o tipo de uma expressão
 checkExp :: SymbolTable -> Exp -> Type
-checkExp table (IntLit n) = TypeInt
-checkExp table (RealLit r) = TypeReal
-checkExp table (StringLit s) = TypeString
-checkExp table TrueLit = TypeBool
-checkExp table FalseLit = TypeBool
-checkExp table (Var ident) = case procurar ident table of
+checkExp _ (IntLit _) = TypeInt
+checkExp _ (RealLit _) = TypeReal
+checkExp _ (StringLit _) = TypeString
+checkExp _ TrueLit = TypeBool
+checkExp _ FalseLit = TypeBool
+checkExp table (Var ident) = case lookupSymbol ident table of
     Just info -> symbolType info
     Nothing -> error ("Undefined variable: " ++ ident)
+
+
 -- Expressões aritméticas
 checkExp table (Add exp1 exp2) = checkArithExp table "addition" exp1 exp2
 checkExp table (Sub exp1 exp2) = checkArithExp table "subtraction" exp1 exp2
@@ -22,30 +24,34 @@ checkExp table (RealDiv exp1 exp2)
    = let t1 = checkExp table exp1
          t2 = checkExp table exp2
      in case (t1, t2) of
-         (TypeInt, TypeInt) -> TypeReal
+         (TypeInt, TypeInt)   -> TypeReal
          (TypeReal, TypeReal) -> TypeReal
-         (TypeInt, TypeReal) -> TypeReal
-         (TypeReal, TypeInt) -> TypeReal
+         (TypeInt, TypeReal)  -> TypeReal
+         (TypeReal, TypeInt)  -> TypeReal
          _ -> error ("Type error in  real division")
 checkExp table (Div exp1 exp2) = checkDivModExp table "integer division" exp1 exp2
 checkExp table (Mod exp1 exp2) = checkDivModExp table "mod" exp1 exp2
+
+
 -- Expressões booleanas com operadores lógicos
 checkExp table (Not exp) =
     let t = checkExp table exp
     in if t == TypeBool then TypeBool else error "Type error in not expression"
 checkExp table (And exp1 exp2) = checkExpBinOp table "and" exp1 exp2
 checkExp table (Or exp1 exp2) = checkExpBinOp table "or" exp1 exp2
+
+
 -- Expressões booleanas com operadores de comparação
-checkExp table (Eq exp1 exp2) = checkExpCompOp table "equal" exp1 exp2
-checkExp table (Neq exp1 exp2) = checkExpCompOp table "not-equal" exp1 exp2
-checkExp table (Lt exp1 exp2) = checkExpCompOp table "less-than" exp1 exp2
-checkExp table (Gt exp1 exp2) = checkExpCompOp table "greater-than" exp1 exp2
-checkExp table (Le exp1 exp2) = checkExpCompOp table "less-than-or-equal" exp1 exp2
-checkExp table (Ge exp1 exp2) = checkExpCompOp table "greater-than-or-equal" exp1 exp2
+checkExp table (Eq exp1 exp2) = checkExpEqOp table "equal" exp1 exp2
+checkExp table (Neq exp1 exp2) = checkExpEqOp table "not-equal" exp1 exp2
+checkExp table (Lt exp1 exp2) = checkExpRelOp table "less-than" exp1 exp2
+checkExp table (Gt exp1 exp2) = checkExpRelOp table "greater-than" exp1 exp2
+checkExp table (Le exp1 exp2) = checkExpRelOp table "less-than-or-equal" exp1 exp2
+checkExp table (Ge exp1 exp2) = checkExpRelOp table "greater-than-or-equal" exp1 exp2
 
 
 -- Função auxiliar para verificar o tipo de uma expressão aritmética já que a add, sub e mult são iguais
-
+checkArithExp :: SymbolTable -> String -> Exp -> Exp -> Type
 checkArithExp table op exp1 exp2 = 
     let t1 = checkExp table exp1
         t2 = checkExp table exp2
@@ -56,8 +62,9 @@ checkArithExp table op exp1 exp2 =
         (TypeReal, TypeInt) -> TypeReal
         _ -> error ("Type error in " ++ op)
 
--- Função auxiliar para verificar o tipo de uma divisão inteira e modulo já que são iguais
 
+-- Função auxiliar para verificar o tipo de uma divisão inteira e modulo já que são iguais
+checkDivModExp :: SymbolTable -> String -> Exp -> Exp -> Type
 checkDivModExp table op exp1 exp2 = 
     let t1 = checkExp table exp1
         t2 = checkExp table exp2
@@ -73,12 +80,14 @@ checkExpBinOp :: SymbolTable -> String -> Exp -> Exp -> Type
 checkExpBinOp table op exp1 exp2 =
     let t1 = checkExp table exp1
         t2 = checkExp table exp2
-    in if t1 == TypeBool && t2 == TypeBool then TypeBool else error ("Type error in " ++ op ++ " expression")
+    in if t1 == TypeBool && t2 == TypeBool 
+        then TypeBool 
+        else error ("Type error in " ++ op ++ " expression")
 
--- Função auxiliar para verificar o tipo de uma expressão booleana com operadores de comparação
 
-checkExpCompOp :: SymbolTable -> String -> Exp -> Exp -> Type
-checkExpCompOp table op exp1 exp2 =
+--funcao auxiliar para operadores de igualdade = e <> (nao inclui strings)
+checkExpEqOp :: SymbolTable -> String -> Exp -> Exp -> Type
+checkExpEqOp table op exp1 exp2 =
     let t1 = checkExp table exp1
         t2 = checkExp table exp2
     in case (t1, t2) of
@@ -87,15 +96,28 @@ checkExpCompOp table op exp1 exp2 =
         (TypeInt, TypeReal) -> TypeBool
         (TypeReal, TypeInt) -> TypeBool
         (TypeBool, TypeBool) -> TypeBool
-        (TypeString, TypeString) -> TypeBool
+        --(TypeString, TypeString) -> TypeBool
         _ -> error ("Type error in " ++ op ++ " expression")
+
+--funcao auxiliar para operadores relacionais < > <= >=
+checkExpRelOp :: SymbolTable -> String -> Exp -> Exp -> Type
+checkExpRelOp table op exp1 exp2 =
+    let t1 = checkExp table exp1
+        t2 = checkExp table exp2
+    in case (t1, t2) of
+        (TypeInt, TypeInt)   -> TypeBool
+        (TypeReal, TypeReal) -> TypeBool
+        (TypeInt, TypeReal)  -> TypeBool
+        (TypeReal, TypeInt)  -> TypeBool
+        _ -> error ("Type error in " ++ op ++ " expression")
+
 
 
 -- Função para verificar o tipo de uma instrução
 
 checkStmt :: SymbolTable -> Stmt -> Bool
 checkStmt table (AssignStmt ident exp)
-    = case procurar ident table of
+    = case lookupSymbol ident table of
         Just info ->
             let varType = symbolType info
                 expType = checkExp table exp
@@ -114,20 +136,20 @@ checkStmt table (IfThenElseStmt cond stmt1 stmt2) =
        else error "Type error: condition in if-else statement is not boolean"
 checkStmt table (WhileStmt cond stmt) = checkStmtIfWhile table "while" cond stmt
 checkStmt table (ReadStmt ident) = 
-  case procurar ident table of
+  case lookupSymbol ident table of
     Just info -> case symbolType info of
-        TypeInt -> True
-        TypeReal -> True
+        TypeInt    -> True
+        TypeReal   -> True
         TypeString -> True
         _ -> error ("Type error: variable '" ++ ident ++ "' is not of a readable type")
     Nothing -> error ("Undefined variable: " ++ ident)
 checkStmt table (WriteStmt exp) = 
     let expType = checkExp table exp
     in case expType of
-        TypeInt -> True
-        TypeReal -> True
+        TypeInt    -> True
+        TypeReal   -> True
         TypeString -> True
-        TypeBool -> True
+        TypeBool   -> True
 checkStmt table (CompoundStmt stmt1 stmt2) = checkStmt table stmt1 && checkStmt table stmt2
 
 
@@ -153,21 +175,21 @@ extractDeclrs (CompoundDeclr d1 d2) = extractDeclrs d1 ++ extractDeclrs d2
 checkDuplicates :: [(String, SymbolInfo)] -> [(String, SymbolInfo)]
 checkDuplicates [] = []
 checkDuplicates ((ident, info):xs)  
-    | any nomeIgual xs = error ("Duplicate variable declaration: " ++ ident)
+    | any sameName xs = error ("Duplicate variable declaration: " ++ ident)
     | otherwise = (ident, info) : checkDuplicates xs
   where 
-    nomeIgual (nome, _) = nome == ident
+    sameName (nome, _) = nome == ident
 
 
 -- Função que junta tudo, valida o programa e preenche a tabela
 
 checkProgram :: Program -> SymbolTable
 checkProgram (Prog _ declars stmt) =
-    let table = inserirBloco (checkDuplicates (extractDeclrs declars)) inicializar
+    let table = insertBlock (checkDuplicates (extractDeclrs declars)) emptyTable
     in if checkStmt table stmt
         then table
         else error "Semantic error in program"
 checkProgram (ProgWithoutVar _ stmt) = 
-    if checkStmt inicializar stmt
-        then inicializar
+    if checkStmt emptyTable stmt
+        then emptyTable
         else error "Semantic error in program"
