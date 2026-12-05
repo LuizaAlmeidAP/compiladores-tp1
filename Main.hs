@@ -5,6 +5,7 @@ import Parser (parse)
 import VisualPrint (visualPrintAST, visualPrintTable)
 import Semantic (checkProgram)
 import Intermediate (transProgram, printIntermediateCode)
+import GenMips (generateMIPS)
 import System.IO (hFlush, stdout)
 import Control.Exception (catch, ErrorCall, evaluate)
 
@@ -138,8 +139,13 @@ main = do
                 let tac = transProgram ast table
                 let tacStr = printIntermediateCode tac
                 _ <- evaluate (length tacStr)
-                putStrLn ""
+                putStrLn "\n--- CODIGO INTERMEDIO (TAC) ---"
                 putStrLn tacStr
+
+                let mipsCode = generateMIPS tac
+                _ <- evaluate (length mipsCode)
+                putStrLn "\n--- CODIGO MIPS ---"
+                putStrLn mipsCode
               ) (\err -> putStrLn $ "\n[ERRO DETETADO] " ++ show (err :: ErrorCall))
             
             putStrLn "\nPressione ENTER para voltar ao menu principal..."

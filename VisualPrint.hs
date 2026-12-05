@@ -101,3 +101,5 @@ visualPrintTable table
     formatType TypeReal   = "Real"
     formatType TypeString = "String"
     formatType TypeBool   = "Boolean"
+
+    
