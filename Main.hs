@@ -58,6 +58,7 @@ main = do
                 putStrLn "11 - corretoIO.pas"
                 putStrLn "12 - corretoCondicionalComparacao.pas"
                 putStrLn "13 - corretoTudo.pas"
+                putStrLn "14 - corretoDemonstracao.pas"
                 putStrLn " 0 - Sair"
                 putStrLn "========================================="
                 putStr "Opção: "
@@ -77,6 +78,7 @@ main = do
                     "11" -> "testes-certos/corretoIO.pas"
                     "12" -> "testes-certos/corretoCondicionalComparacao.pas"
                     "13" -> "testes-certos/corretoTudo.pas"
+                    "14" -> "testes-certos/corretoDemonstracao.pas"
                     "0"  -> "SAIR"
                     _    -> "ERRO"
             else do
@@ -146,6 +148,9 @@ main = do
                 _ <- evaluate (length mipsCode)
                 putStrLn "\n--- CODIGO MIPS ---"
                 putStrLn mipsCode
+                let outFile = "output.asm"
+                writeFile outFile mipsCode
+                putStrLn $ "Codigo MIPS gravado em: " ++ outFile
               ) (\err -> putStrLn $ "\n[ERRO DETETADO] " ++ show (err :: ErrorCall))
             
             putStrLn "\nPressione ENTER para voltar ao menu principal..."
