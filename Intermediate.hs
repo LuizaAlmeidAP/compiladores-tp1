@@ -5,18 +5,21 @@ import AST
 import SymbolTable (SymbolTable, SymbolInfo(..), lookupSymbol)
 import Semantic (checkExp)
 
+--Tipos de Código Intermédio (TAC) --
+
 type Temp  = String 
 type Label = String
 type Var   = String 
 
---entradas que vao para a seccao .data no MIPS
+--Entradas estáticas destinadas à secção .data do código MIPS
 data DataEntry
-    = DataVar Var String String --variavel global:nome, tipo MIPS (.word/.float), valor inicial
-    | DataString Label String --etiqueta e conteudo (str0: .asciiz "batata")
-    | DataFloat Label Float --etiqueta e valor (flt0: .float 3.14)
-    | DataBuffer Label Int --espaco reservado apra read(string). etiqueta e tamanho em bytes
+    = DataVar Var String String --Variável global: nome, diretiva MIPS (.word/.float), valor inicial
+    | DataString Label String   --Literal de texto: etiqueta e conteúdo (ex: str0: .asciiz "moon")
+    | DataFloat Label Float     --Literal real: etiqueta e valor (ex: flt0: .float 3.14)
+    | DataBuffer Label Int      --Buffer para leitura de strings: etiqueta e tamanho em bytes
     deriving (Show, Eq)
 
+--Operadores binários suportaados no código intermédio
 data BinOp
     = OpPlus
     | OpMinus
@@ -32,122 +35,127 @@ data BinOp
     | OpGteq
     deriving (Show, Eq)
 
---intrucoes do codigo intermedio de 3 enderecos
+--Intrucoes do código intermédio de 3 enderecos
 data Instr
-    = MOVE Type Temp Temp --temp1 := temp2
-    | MOVEI Temp Int --temp1 := num (inteiro ou booleando 1/0)
-    | LOAD Type Temp Var --temp1 := var
-    | LOADF Temp Label --fTemp := fltLabel
-    | LOADA Temp Label --temp:= &strLabel
-    | STORE Type Temp Var --var:=temp
-    | INT2REAL Temp Temp --fDest := int_to_real(tSrc)
-    | OP Type BinOp Temp Temp Temp   
-    | OPI BinOp Temp Temp Int
-    | LABEL Label
-    | JUMP Label
-    | COND Type Temp BinOp Temp Label Label
-    | CONDI Temp BinOp Int Label Label
-    | WRITE Type Temp
-    | READ Type Var
-    | READSTR Var Label
+    = MOVE Type Temp Temp                   --temp1 := temp2
+    | MOVEI Temp Int                        --temp1 := constante (inteiro ou booleando 1/0)
+    | LOAD Type Temp Var                    --temp1 := var
+    | LOADF Temp Label                      --fTemp := fltLabel
+    | LOADA Temp Label                      --temp  := &strLabel
+    | STORE Type Temp Var                   --var   := temp
+    | INT2REAL Temp Temp                    --fDest := int_to_real(tSrc)
+    | OP Type BinOp Temp Temp Temp          --dest  := t1 op t2
+    | OPI BinOp Temp Temp Int               --dest  := t1 op constante
+    | LABEL Label                           --Etiqueta de salto
+    | JUMP Label                            --Salto incondicional
+    | COND Type Temp BinOp Temp Label Label --Salto condicional entre temporários
+    | CONDI Temp BinOp Int Label Label      --Salto condicional com constante imediata
+    | WRITE Type Temp                       --Escrita de expressão
+    | READ Type Var                         --Leitura para variável (Integer ou Real)
+    | READSTR Var Label                     --Leitura de string com buffer associado
     deriving (Show, Eq)
 
 
---contadores de temporarios, etiquetas e buufers
+--Gestão de estado (contadores e secção de dados)
+
+--Mant´m os contadores de temporários, etiquetas, literais, buffers e dados estáticos
 data Supply = Supply {
     tempCount :: Int,
     floatCount :: Int,
     labelCount :: Int,
     litCount :: Int,
     bufCount :: Int,
-    dataList :: [DataEntry] -- .data - lista de dados estaticos acumulados
+    dataList :: [DataEntry] --Entradas estáticas acumuladas para a secção .data
 }
 
---gera um novo temp inteiro/bool/endereco ($t)
+--Gera um novo temporário inteiro/booleano/endereço (t0, t1 ...)
 newTemp :: State Supply Temp
 newTemp = do
     s <- get
     put s { tempCount = tempCount s+1 }
     return ("t" ++ show (tempCount s))
 
---gera um novo temp real ($f no mips)
+--Gera um novo temporário real (f0, f1...)
 newFloatTemp :: State Supply Temp
 newFloatTemp = do
     s <- get
     put s { floatCount = floatCount s+1 }
     return ("f" ++ show (floatCount s))
 
---recicla temp assim que um subexpressao termina para evitar o esgotamento dos registos mips
+--Recicla temporários inteiros após o fim de uma subexpressão para evitar esgotar os registos
 popTemp :: Int -> State Supply ()
 popTemp n = do
     s <- get
     put s { tempCount = tempCount s-n }
 
+--Recicla temporários reais após o fim de uma subexpressão
 popFloatTemp :: Int -> State Supply ()
 popFloatTemp n = do
     s <- get
     put s { floatCount = floatCount s-n }
 
---gera novos registos de acordo com o tipo em questao
+--Seleciona automaticamente o gerador temporário consoante o tipo
 newTempFor :: Type -> State Supply Temp
 newTempFor TypeReal = newFloatTemp --f0,f1...
 newTempFor _ = newTemp --t0,t1...
 
+--Liberta temporários consoante o tipo
 popTempFor :: Type -> Int -> State Supply ()
 popTempFor TypeReal n = popFloatTemp n
 popTempFor _  n = popTemp n
 
---gera uma etiqueta de salto L0,L1....
+--Gera uma nova etiqueta de salto (L0,L1...)
 newLabel :: State Supply Label
 newLabel = do
     s <- get
     put s { labelCount = labelCount s+1 }
     return ("L" ++ show (labelCount s))
 
---gera uma nova etiqueta para literais em .data str0,flt1....
+--Gera uma nova etiqueta para literais em .data (ex: str0,flt1...)
 newLitLabel :: String -> State Supply Label
 newLitLabel prefix = do
     s <- get
     put s { litCount = litCount s+1 }
     return (prefix ++ show (litCount s))
 
---gera nova etiqueta de bufefer para leitura de strings buf0, buf1....
+--Gera uma nova etiqueta de bufefer para leitura de strings (buf0, buf1...)
 newBufLabel :: State Supply Label
 newBufLabel = do
     s <- get
     put s { bufCount = bufCount s+1 }
     return ("buf" ++ show (bufCount s))
 
---adiciona uma entrada À seccao .data
+--Regista uma nova entrada na lista de dados estáticos (.data)
 addData :: DataEntry -> State Supply ()
 addData entry = do
     s <- get
     put s { dataList = entry : dataList s }
 
 
---executa a traducao completa 
+
+--Tradução do Programa e das Declarações--
+
+
+--Ponto de entrada da geração de código intermédio
 transProgram :: Program -> SymbolTable -> ([DataEntry], [Instr])
 transProgram (Prog _ declrs stm) table = runTrans (Just declrs) stm  table
 transProgram (ProgWithoutVar _ stm) table = runTrans Nothing stm table
---Just e Nothing servem para nao precisar repetir o codigo do runTrans
 
+--Executa o estado de tradução e devolve os dados estáticos por ordem de declaração e o TAC
 runTrans :: Maybe Declrs -> Stmt -> SymbolTable -> ([DataEntry], [Instr])
 runTrans maybeDeclrs stm table =
     let initialSupply = Supply 0 0 0 0 0 [] --inicial todos os contadores a 0 e a lista dataList vazia
         action = do
             case maybeDeclrs of 
-                Just declrs -> transDeclrs declrs --se houver declaracoes chama transDeclrs para registar as variaveis em dataList
+                Just declrs -> transDeclrs declrs --se houver declarações chama transDeclrs para registar as variáveis em dataList
                 Nothing -> return ()
-            transStm stm table --para traduzir o corpo do programa
-        (code, finalSupply) = runState action initialSupply --executa a receita das linhas anteriores
-        --e guarda a lista de instrucoes em code
-    in (reverse (dataList finalSupply), code) --devolve os dados. o reverse pq addData acrescenta cada entrada
-    --ao inicio da lista oq leva a deixa de tras para a frente
-    --pensei em alterar como addData adiciona novos elementos para a lista para que as entradas fossem acrescentadas no fim
-    --mas o custo seria de On^2 em vez de On no final
+            transStm stm table
+        (code, finalSupply) = runState action initialSupply 
+    in (reverse (dataList finalSupply), code)
+    --Inverte dataList no final em O(n), já que addData insere sempre à cabeça
 
 
---traducao das declaracoes
+--Percorre a árvore de declarações e regista cada variável na secção .data
 transDeclrs :: Declrs -> State Supply ()
 transDeclrs (CompoundDeclr d1 d2) = do
     transDeclrs d1
@@ -156,16 +164,14 @@ transDeclrs (Declr names t) = do
     let (mipsType, defVal) = typeToDataSpec t
     addVars names mipsType defVal
 
---regista cada variavel na seccao .data uma a uma
+--Regista cada variável na lista de dados estáticos
 addVars :: [Var] -> String -> String -> State Supply ()
 addVars [] _ _ = return ()
 addVars (name:rest) mipsType defVal = do
     addData (DataVar name mipsType defVal)
     addVars rest mipsType defVal
 
---mapeamento dos tipos de pascal para .data do mips
---word tem a ver com o tamanho que vai ser usada na memoria e nao se é string
---float poderia ser word mas precisamos sinalizar que o numero naodeve ser tratado com um numero "normal"
+--Mapeia cada tipo de Pascal para a diretiva e valor inicial correspondentes no MIPS
 typeToDataSpec :: Type -> (String, String)
 typeToDataSpec TypeInt = (".word", "0")
 typeToDataSpec TypeBool = (".word", "0")
@@ -173,12 +179,12 @@ typeToDataSpec TypeReal = (".float", "0.0")
 typeToDataSpec TypeString = (".word", "0")
 
 
+--Tradução de Instruções--
 
 
---traducao de comandos
 transStm :: Stmt -> SymbolTable -> State Supply [Instr]
 
---atribuiçoes
+--Atribuição (com promoção para Real quando a variável destino é Real)
 transStm (AssignStmt var expr) table = do
     let varType = getVarType var table
     if varType == TypeReal then do
@@ -193,13 +199,13 @@ transStm (AssignStmt var expr) table = do
         return (code ++ [STORE varType dest var])
 
 
---sequencia de comandos begin...end
+--Sequência de instruções (begin...end)
 transStm (CompoundStmt stm1 stm2) table = do
     code1 <- transStm stm1 table
     code2 <- transStm stm2 table
     return (code1 ++ code2)
 
---condicional if cond then stm1
+--Condicional if cond then stm1
 transStm (IfThenStmt cond stm1) table = do
     label1 <- newLabel
     label2 <- newLabel
@@ -207,7 +213,7 @@ transStm (IfThenStmt cond stm1) table = do
     code2 <- transStm stm1 table
     return (code1 ++ [LABEL label1] ++ code2 ++ [LABEL label2])
 
---condiconal if cond then stm1 else stm2
+--Condiconal if cond then stm1 else stm2
 transStm (IfThenElseStmt cond stm1 stm2) table = do
     label1 <- newLabel
     label2 <- newLabel
@@ -217,8 +223,7 @@ transStm (IfThenElseStmt cond stm1 stm2) table = do
     code3 <- transStm stm2 table
     return (code1 ++ [LABEL label1] ++ code2 ++ [JUMP label3] ++ [LABEL label2] ++ code3 ++ [LABEL label3])
 
-
---while cond do stm1
+--Ciclo while cond do stm1
 transStm (WhileStmt cond stm1) table = do
     label1 <- newLabel
     label2 <- newLabel
@@ -227,7 +232,7 @@ transStm (WhileStmt cond stm1) table = do
     code2 <- transStm stm1 table
     return ([LABEL label1] ++ code1 ++ [LABEL label2] ++ code2 ++ [JUMP label1, LABEL label3])
 
-
+--Leitura de variável (reserva um buffer de 256 bytes no caso de String)
 transStm (ReadStmt var) table = do
     let varType = getVarType var table
     case varType of
@@ -237,6 +242,7 @@ transStm (ReadStmt var) table = do
             return [READSTR var bufLabel]
         _ -> return [READ varType var]
 
+--Escrita do resultado de uma expressão
 transStm (WriteStmt expr) table = do
     let expType = checkExp table expr
     dest <- newTempFor expType
@@ -245,12 +251,12 @@ transStm (WriteStmt expr) table = do
     return (code ++ [WRITE expType dest])
 
 
+--Tradução de Expressões--
 
 
---traducao de expressoes
 transExpr :: Exp -> SymbolTable -> Temp -> State Supply [Instr]
 
---literais e variaveis
+--Literais e variáveis
 transExpr (IntLit n) _ dest = return [MOVEI dest n]
 transExpr TrueLit _ dest = return [MOVEI dest 1]
 transExpr FalseLit _ dest = return [MOVEI dest 0]
@@ -265,8 +271,8 @@ transExpr (StringLit str) _ dest = do
 transExpr (Var v) table dest = return [LOAD (getVarType v table) dest v]
 
 
---OPI apenas apra constantes inteiras
---add,sub,mult. r+1 mas r é real -> nao da para gerar OPI oq faz com que esta funcao falhe e desça para a regra geral add que trata da conversao de 1 para real
+--Otimização com instruções imediatas (OPI) para operações inteiras com literais
+-- Quando o outro operando é Real, a guarda falha e a tradução segue para as regras gerais abaixo
 transExpr (Add e1 (IntLit n)) table dest
     | checkExp table e1 == TypeInt = transBinOpI OpPlus e1 n table dest 
 transExpr (Add (IntLit n) e2) table dest
@@ -277,15 +283,11 @@ transExpr (Mult e1 (IntLit n)) table dest
     | checkExp table e1 == TypeInt = transBinOpI OpMult e1 n table dest
 transExpr (Mult (IntLit n) e2) table dest
     | checkExp table e2 == TypeInt = transBinOpI OpMult e2 n table dest
---a semantica ja garante que div e mod so aceitam operandos inteiros
 transExpr (Div e1 (IntLit n)) table dest = transBinOpI OpDiv e1 n table dest
 transExpr (Mod e1 (IntLit n)) table dest = transBinOpI OpMod e1 n table dest
 
 
---quando nenhuma OPI se aplica, a execucao cai nestas regras gerais
---op aritmetica binarias
---o @ permite abrir o construtor para aceder a e1 e e2 
---usa checkExp para determinar que o tipo do resultado
+--Operações aritméticas binárias gerais (interios e reais)
 transExpr expr@(Add e1 e2) table dest = transArithOp OpPlus (checkExp table expr) e1 e2 table dest
 transExpr expr@(Sub e1 e2) table dest = transArithOp OpMinus (checkExp table expr) e1 e2 table dest
 transExpr expr@(Mult e1 e2) table dest = transArithOp OpMult (checkExp table expr) e1 e2 table dest
@@ -294,8 +296,8 @@ transExpr (Div e1 e2) table dest = transArithOp OpDiv TypeInt e1 e2 table dest
 transExpr (Mod e1 e2) table dest = transArithOp OpMod TypeInt e1 e2 table dest
 
 
---condicoes usadas como expressoes como ativo := (x>5) and valido ou write(a=b)
---avalia com transCond e atribui 1 ou 0 a dest
+--Expressões condicionais usadas como valor (ex: atribuições booleanas ou write(a=b))
+--Avalia a condição por saltos e materializa o resultado em 1 ou 0
 transExpr cond table dest = do
     label1 <- newLabel
     label2 <- newLabel
@@ -303,7 +305,7 @@ transExpr cond table dest = do
     code1 <- transCond cond table label1 label2
     return (code1 ++ [LABEL label1, MOVEI dest 1, JUMP label3] ++ [LABEL label2, MOVEI dest 0, LABEL label3])
 
---avalia uma exp garantindo resultado real e insere INT2REAL se a exp for int
+--Avalia uma expressão garantindo resultado Real, inserindo INT2REAL se for Integer
 transExprAsReal :: Exp -> SymbolTable -> Temp -> State Supply [Instr]
 transExprAsReal expr table fDest =
     if checkExp table expr == TypeReal then
@@ -314,7 +316,7 @@ transExprAsReal expr table fDest =
         popTemp 1
         return (code ++ [INT2REAL fDest tInt])
 
---traducao de um op arit com constante imediata OPI
+--Traduz uma operação binária inteira com constante imeadiata (OPI)
 transBinOpI :: BinOp -> Exp -> Int -> SymbolTable -> Temp -> State Supply [Instr]
 transBinOpI op expr n table dest = do
     t <- newTemp
@@ -322,12 +324,12 @@ transBinOpI op expr n table dest = do
     popTemp 1
     return (code1 ++ [OPI op dest t n])
 
---traducao de op aritmetica binaria
+--Traduz uma operação aritmética binária, promovendo operandos para Real quando necessário
 transArithOp :: BinOp -> Type -> Exp -> Exp -> SymbolTable -> Temp -> State Supply [Instr]
 transArithOp op TypeReal e1 e2 table dest = do
     f1 <- newFloatTemp
     f2 <- newFloatTemp
-    --converte caso necessario o inteiro para real dai usar transExprAsReal
+    --converte caso necessário o inteiro para real
     code1 <- transExprAsReal e1 table f1
     code2 <- transExprAsReal e2 table f2
     popFloatTemp 2
@@ -343,30 +345,31 @@ transArithOp _ t _ _ _ _ =
     error ("Intermediate error: invalid arithmetic type " ++ show t)
 
 
+--Tradução de condições
 
---traducao de condicoes
+
 transCond :: Exp -> SymbolTable -> Label -> Label -> State Supply [Instr]
 
+--Constantes booleanas e negação (inverte as etiquetas de destino)
 transCond TrueLit _ labelt _ = return [JUMP labelt]
 transCond FalseLit _ _ labelf = return [JUMP labelf]
-
 transCond (Not cond1) table labelt labelf = transCond cond1 table labelf labelt
 
---avalia conde2 se cond1 for verdadeira
+--And: só avalia cond2 se cond1 for verdadeira
 transCond (And cond1 cond2) table labelt labelf = do
     label2 <- newLabel
     code1 <- transCond cond1 table label2 labelf
     code2 <- transCond cond2 table labelt labelf
     return (code1 ++ [LABEL label2] ++ code2)
 
---avalia cond2 se cond1 for falsa
+--Or: só avalia cond2 se cond1 for falsa
 transCond (Or cond1 cond2) table labelt labelf = do
     label2 <- newLabel
     code1 <- transCond cond1 table labelt label2
     code2 <- transCond cond2 table labelt labelf
     return (code1 ++ [LABEL label2] ++ code2)
 
---comparacoes 
+--Operadores relacionais
 transCond (Eq e1 e2) table labelt labelf = transRelOp OpEq e1 e2 table labelt labelf
 transCond (Neq e1 e2) table labelt labelf = transRelOp OpNeq e1 e2 table labelt labelf
 transCond (Lt e1 e2) table labelt labelf = transRelOp OpLt e1 e2 table labelt labelf
@@ -374,18 +377,14 @@ transCond (Le e1 e2) table labelt labelf = transRelOp OpLteq e1 e2 table labelt 
 transCond (Gt e1 e2) table labelt labelf = transRelOp OpGt e1 e2 table labelt labelf
 transCond (Ge e1 e2) table labelt labelf = transRelOp OpGteq e1 e2 table labelt labelf
 
---ex: variavel booleana isolado if ativo then
---traduz a exp para um temp e compara com 0
+--Expressão booleana isolado (ex:if ativo then): compara o valor com 0
 transCond expr table labelt labelf = do
     t <- newTemp
     code1 <- transExpr expr table t
     popTemp 1
     return (code1 ++ [CONDI t OpNeq 0 labelt labelf])
 
-
-
---traducao das comparacoes
---promove ambos para real se um deles for real
+--Traduz comparações relacionais, promovendo ambos os operandos para Real se um deles for Real
 transRelOp :: BinOp -> Exp -> Exp -> SymbolTable -> Label -> Label -> State Supply [Instr]
 transRelOp op e1 e2 table labelt labelf =
     let t1 = checkExp table e1
@@ -406,15 +405,17 @@ transRelOp op e1 e2 table labelt labelf =
         return (code1 ++ code2 ++ [COND TypeInt r1 op r2 labelt labelf])
 
 
---obtem o tipo de var na table
+--Obtém o tipo de uma variável na tabela de símbolos
 getVarType :: Var -> SymbolTable -> Type
 getVarType v table = case lookupSymbol v table of
     Just info -> symbolType info
     Nothing -> error ("Intermediate error: undefined variable " ++ v)
 
 
+--Impressão do código de 3 endereços (TAC)--
 
---impressao do codigo de 3 enderecos
+
+--Formata a secção de dados e a lista de instruções TAC para visualização no terminal
 printIntermediateCode :: ([DataEntry], [Instr]) -> String
 printIntermediateCode (entries, instrs) = 
     let dataSection = if null entries
