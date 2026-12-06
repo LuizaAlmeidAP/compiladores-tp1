@@ -122,7 +122,7 @@ main = do
             putStrLn $ "\nA ler o ficheiro: " ++ file ++ "..."
             sourceCode <- readFile file
             
-            -- Execução do Lexer, Parser, Análise Semântica e Código Intermédio (com captura de erros)
+            -- Execução do Lexer, Parser, Análise Semântica, Código Intermédio (com captura de erros) e geração de MIPS
             catch (do
                 let tokens = alexScanTokens sourceCode
                 let ast = parse tokens
